@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TiggerSmart Controller</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #fff;
+            padding-bottom: 100px;
+        }
+        
+        .container { max-width: 500px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 25px; }
+        .header h1 { font-size: 32px; font-weight: 700; text-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+        .header .subtitle { font-size: 14px; opacity: 0.9; }
+        
+        .card {
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+        }
+        
+        .status-card { text-align: center; padding: 30px; }
+        .status-icon { font-size: 60px; margin-bottom: 15px; display: block;}
+        .status-text { font-size: 22px; font-weight: 700; margin-bottom: 5px; }
+        .status-sub { font-size: 14px; opacity: 0.8; }
+
+        .battery-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .battery-box { background: rgba(255,255,255,0.1); border-radius: 15px; padding: 15px; text-align: center; }
+        .battery-box .icon { font-size: 28px; margin-bottom: 8px; }
+        .battery-box .label { font-size: 11px; opacity: 0.8; }
+        .battery-box .value { font-size: 28px; font-weight: 700; }
+        
+        .battery-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+        .battery-fill { height: 100%; background: #10b981; transition: width 0.5s ease; }
+        .battery-fill.low { background: #ef4444; }
+        .battery-fill.medium { background: #f59e0b; }
+
+        .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .preset-btn {
+            background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3);
+            color: white; padding: 15px 10px; border-radius: 12px;
+            font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+        }
+        .preset-btn:active { transform: scale(0.98); background: rgba(255,255,255,0.3); }
+
+        .custom-input {
+            width: 100%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3);
+            color: white; padding: 12px 15px; border-radius: 12px; font-size: 14px; margin-bottom: 10px;
+        }
+        .btn {
+            width: 100%; padding: 16px; border: none; border-radius: 15px;
+            font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn-primary { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: white; }
+        .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: white; }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: white; }
+        .btn-debug { background: rgba(0,0,0,0.2); color: #ccc; font-size: 12px; padding: 10px; }
+
+        @keyframes pulse { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.1); opacity: 0.7; } 100% { transform: scale(1); opacity: 1; } }
+        .pulsing { animation: pulse 1.5s infinite; }
+        
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .spinning { animation: spin 1s linear infinite; display: inline-block; }
+
+        #debugSection {
+            display: none;
+            margin-top: 20px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 15px;
+            padding: 10px;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .log-container {
+            height: 200px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            color: #ddd;
+        }
+        .log-item { margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 2px; }
+        .log-error { color: #ff6b6b; font-weight: bold; }
+        .log-success { color: #51cf66; }
+        .log-info { color: #74c0fc; }
+
+        .state-connected { color: #10b981; }
+        .state-disconnected { color: #ef4444; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>💨 TiggerSmart</h1>
+            <div class="subtitle">ระบบควบคุมเครื่องทำควันอัจฉริยะ</div>
+        </div>
+        
+        <div class="card status-card">
+            <div id="iconArea" class="status-icon">📡</div>
+            <div id="statusTitle" class="status-text">Ready to Connect</div>
+            <div id="statusSub" class="status-sub">Press the button below to start</div>
+        </div>
+        
+        <div id="batteryCard" class="card hidden">
+            <div class="battery-grid">
+                <div class="battery-box">
+                    <div class="icon">🔋</div>
+                    <div class="label">Smoke Machine</div>
+                    <div class="value" id="masterBat">--</div>
+                    <div class="battery-bar"><div class="battery-fill" id="masterFill" style="width:0%"></div></div>
+                </div>
+                <div class="battery-box">
+                    <div class="icon">🎮</div>
+                    <div class="label">Remote</div>
+                    <div class="value" id="childBat">--</div>
+                    <div class="battery-bar"><div class="battery-fill" id="childFill" style="width:0%"></div></div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="controlCard" class="card hidden">
+            <div class="preset-grid">
+                <button class="preset-btn" onclick="sendCmd('off 2 on 3 done 5')">💨 Short<br><small>2s Wait / 3s Smoke</small></button>
+                <button class="preset-btn" onclick="sendCmd('off 5 on 5 done 10')">💨💨 Normal<br><small>5s Wait / 5s Smoke</small></button>
+                <button class="preset-btn" onclick="sendCmd('off 3 on 7 done 10')">💨💨💨 Long<br><small>3s Wait / 7s Smoke</small></button>
+                <button class="preset-btn" onclick="sendCmd('off 2 on 3 off 2 on 3 done 10')">💨 Double<br><small>2x Burst</small></button>
+            </div>
+            <input type="text" class="custom-input" id="customCmd" placeholder="Custom Command (e.g., off 2 on 5 done 10)">
+            <button class="btn btn-success" onclick="sendCustom()">Send Command</button>
+        </div>
+        
+        <button id="mainBtn" class="btn btn-primary" onclick="handleMainButton()">
+            🔍 Connect TiggerSmart
+        </button>
+
+        <button class="btn btn-debug" onclick="toggleDebug()">
+            🛠️ Show/Hide Debug Tools
+        </button>
+
+        <div id="debugSection" class="debug-section">
+            <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
+                <small>System Logs</small>
+                <button onclick="clearLogs()" style="background:none; border:none; color:#999; cursor:pointer;">Clear</button>
+            </div>
+            <div class="log-container" id="logBox"></div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIG - ต้องตรงกับโค้ด Arduino
+        const SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+        const CHAR_WRITE   = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+        const CHAR_NOTIFY  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+        let isConnected = false;
+        let webDevice, webServer, webWriteChar, webNotifyChar;
+
+        // UI ELEMENTS
+        const ui = {
+            icon: document.getElementById('iconArea'),
+            title: document.getElementById('statusTitle'),
+            sub: document.getElementById('statusSub'),
+            btn: document.getElementById('mainBtn'),
+            batCard: document.getElementById('batteryCard'),
+            ctrlCard: document.getElementById('controlCard'),
+            logs: document.getElementById('logBox'),
+            debugSec: document.getElementById('debugSection')
+        };
+
+        // INIT
+        window.addEventListener('load', () => {
+            addLog("💻 TiggerSmart Web Controller Ready", false, true);
+            if (!navigator.bluetooth) {
+                addLog("⚠️ Browser does not support Bluetooth!", true);
+                ui.btn.disabled = true;
+                updateUI('error');
+            }
+        });
+
+        // LOG FUNCTION
+        function addLog(message, isError = false, isInfo = false) {
+            const logItem = document.createElement('div');
+            logItem.className = 'log-item';
+            
+            if (isError) logItem.classList.add('log-error');
+            else if (isInfo) logItem.classList.add('log-info');
+            else logItem.classList.add('log-success');
+            
+            const time = new Date().toLocaleTimeString('th-TH');
+            logItem.textContent = `[${time}] ${message}`;
+            
+            ui.logs.appendChild(logItem);
+            ui.logs.scrollTop = ui.logs.scrollHeight;
+            
+            console.log(message);
+        }
+
+        // TOGGLE DEBUG UI
+        function toggleDebug() {
+            if (ui.debugSec.style.display === 'block') {
+                ui.debugSec.style.display = 'none';
+            } else {
+                ui.debugSec.style.display = 'block';
+            }
+        }
+
+        function clearLogs() {
+            ui.logs.innerHTML = '';
+        }
+
+        // UPDATE UI STATE
+        function updateUI(state) {
+            if (state === 'connecting') {
+                ui.icon.innerHTML = '<span class="spinning">🔄</span>';
+                ui.title.textContent = 'Connecting...';
+                ui.sub.textContent = 'Please wait...';
+                ui.btn.textContent = '⏳ Connecting...';
+                ui.btn.disabled = true;
+            } else if (state === 'connected') {
+                ui.icon.innerHTML = '✅';
+                ui.title.textContent = 'Connected!';
+                ui.sub.textContent = 'TiggerSmart is ready';
+                ui.btn.textContent = '❌ Disconnect';
+                ui.btn.classList.remove('btn-primary');
+                ui.btn.classList.add('btn-danger');
+                ui.btn.disabled = false;
+                ui.batCard.classList.remove('hidden');
+                ui.ctrlCard.classList.remove('hidden');
+            } else if (state === 'disconnected') {
+                ui.icon.innerHTML = '📡';
+                ui.title.textContent = 'Disconnected';
+                ui.sub.textContent = 'Press the button to connect';
+                ui.btn.textContent = '🔍 Connect TiggerSmart';
+                ui.btn.classList.remove('btn-danger');
+                ui.btn.classList.add('btn-primary');
+                ui.btn.disabled = false;
+                ui.batCard.classList.add('hidden');
+                ui.ctrlCard.classList.add('hidden');
+            } else if (state === 'error') {
+                ui.icon.innerHTML = '⚠️';
+                ui.title.textContent = 'Connection Error';
+                ui.sub.textContent = 'Please try again';
+                ui.btn.textContent = '🔍 Connect TiggerSmart';
+                ui.btn.classList.remove('btn-danger');
+                ui.btn.classList.add('btn-primary');
+                ui.btn.disabled = false;
+            }
+        }
+
+        // MAIN BUTTON LOGIC
+        function handleMainButton() {
+            if (isConnected) {
+                disconnectWeb();
+            } else {
+                connectWeb();
+            }
+        }
+
+        // WEB BLUETOOTH CONNECT
+        async function connectWeb() {
+            try {
+                if (!navigator.bluetooth) {
+                    alert('⚠️ Browser does not support Bluetooth!\n\nPlease use:\n• Chrome\n• Edge\n• Opera');
+                    addLog('Browser not supported', true);
+                    return;
+                }
+
+                updateUI('connecting');
+                addLog('🔍 Scanning for TiggerSmart...', false, true);
+
+                // ✅ ค้นหาด้วย Name Filter (แนะนำ)
+                webDevice = await navigator.bluetooth.requestDevice({
+                    filters: [
+                        { name: 'TiggerSmart' }
+                    ],
+                    optionalServices: [SERVICE_UUID]
+                });
+
+                addLog('✓ Device found: ' + (webDevice.name || 'Unknown'), false, true);
+
+                // Connect to GATT server
+                addLog('🔗 Connecting to GATT server...', false, true);
+                webServer = await webDevice.gatt.connect();
+                addLog('✓ GATT connected!');
+
+                // Get service
+                addLog('🔧 Getting UART service...', false, true);
+                const service = await webServer.getPrimaryService(SERVICE_UUID);
+                addLog('✓ Service found!');
+
+                // Get write characteristic
+                addLog('✍️ Getting TX characteristic...', false, true);
+                webWriteChar = await service.getCharacteristic(CHAR_WRITE);
+                addLog('✓ TX characteristic ready!');
+
+                // Get notify characteristic
+                addLog('📡 Getting RX characteristic...', false, true);
+                webNotifyChar = await service.getCharacteristic(CHAR_NOTIFY);
+                await webNotifyChar.startNotifications();
+                webNotifyChar.addEventListener('characteristicvaluechanged', handleNotification);
+                addLog('✓ Notifications enabled!');
+
+                // Update state
+                isConnected = true;
+                updateUI('connected');
+                addLog('🎉 TiggerSmart connected successfully!');
+
+                // Listen for disconnect
+                webDevice.addEventListener('gattserverdisconnected', handleDisconnect);
+
+            } catch (error) {
+                console.error('Connection error:', error);
+                
+                let errorMsg = 'Error: ' + error.message;
+                if (error.name === 'NotFoundError') {
+                    errorMsg = 'No device selected or TiggerSmart not found';
+                } else if (error.name === 'SecurityError') {
+                    errorMsg = 'Security error - use HTTPS or localhost';
+                } else if (error.name === 'NetworkError') {
+                    errorMsg = 'Failed to connect - device may be off';
+                }
+                
+                addLog(errorMsg, true);
+                updateUI('error');
+                isConnected = false;
+            }
+        }
+
+        // WEB BLUETOOTH DISCONNECT
+        function disconnectWeb() {
+            if (webDevice && webDevice.gatt.connected) {
+                addLog('🔌 Disconnecting...', false, true);
+                webDevice.gatt.disconnect();
+            }
+        }
+
+        // HANDLE DISCONNECT
+        function handleDisconnect() {
+            addLog('📡 Device disconnected', false, true);
+            isConnected = false;
+            updateUI('disconnected');
+            webDevice = null;
+            webServer = null;
+            webWriteChar = null;
+            webNotifyChar = null;
+        }
+
+        // HANDLE INCOMING DATA
+        function handleNotification(event) {
+            const value = event.target.value;
+            const decoder = new TextDecoder('utf-8');
+            const message = decoder.decode(value);
+            
+            addLog('◀ RX: ' + message, false, true);
+
+            // Parse battery data
+            if (message.includes('Smoke(MASTER):')) {
+                const match = message.match(/Smoke\(MASTER\):\s*(\d+)%/);
+                if (match) {
+                    updateBattery('master', parseInt(match[1]));
+                }
+            }
+            if (message.includes('Remote(CHILD):')) {
+                const match = message.match(/Remote\(CHILD\):\s*(\d+)%/);
+                if (match) {
+                    updateBattery('child', parseInt(match[1]));
+                }
+            }
+
+            // Parse sequence confirmation
+            if (message.includes('SEQ OK')) {
+                addLog('✓ Command accepted by device');
+            }
+        }
+
+        // UPDATE BATTERY UI
+        function updateBattery(type, percent) {
+            if (type === 'master') {
+                document.getElementById('masterBat').textContent = percent + '%';
+                const fill = document.getElementById('masterFill');
+                fill.style.width = percent + '%';
+                fill.className = 'battery-fill';
+                if (percent < 20) fill.classList.add('low');
+                else if (percent < 50) fill.classList.add('medium');
+            } else {
+                document.getElementById('childBat').textContent = percent + '%';
+                const fill = document.getElementById('childFill');
+                fill.style.width = percent + '%';
+                fill.className = 'battery-fill';
+                if (percent < 20) fill.classList.add('low');
+                else if (percent < 50) fill.classList.add('medium');
+            }
+        }
+
+        // SEND COMMAND
+        async function sendCmd(command) {
+            if (!isConnected || !webWriteChar) {
+                addLog('⚠️ Not connected!', true);
+                alert('⚠️ Please connect first!');
+                return;
+            }
+
+            try {
+                addLog('▶ TX: ' + command, false, true);
+                const encoder = new TextEncoder();
+                const data = encoder.encode(command + '\n');  // เพิ่ม newline
+                await webWriteChar.writeValue(data);
+                addLog('✓ Command sent!');
+            } catch (error) {
+                addLog('❌ Send error: ' + error.message, true);
+                console.error('Send error:', error);
+            }
+        }
+
+        // SEND CUSTOM COMMAND
+        function sendCustom() {
+            const input = document.getElementById('customCmd');
+            const cmd = input.value.trim();
+            if (cmd) {
+                sendCmd(cmd);
+                input.value = '';
+            } else {
+                alert('⚠️ Please enter a command');
+            }
+        }
+    </script>
+</body>
+</html>
